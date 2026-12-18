@@ -1,10 +1,10 @@
 # This script validates the mod.json file against a schema.
-# It updates mod.json if mod.template.json or qpm.shared.json are newer.
+# It updates mod.json if mod.template.json or qpm2.shared.json are newer.
 # If PowerShell version is 6 or higher, it validates mod.json using a schema.
 
 $mod = "./mod.json"
 $modTemplate = "./mod.template.json"
-$qpmShared = "./qpm.shared.json"
+$qpmShared = "./qpm2.shared.json"
 
 # Check if mod.template.json exists
 if (Test-Path -Path $modTemplate) {
@@ -21,7 +21,7 @@ if (Test-Path -Path $modTemplate) {
 
     # Update mod.json if necessary
     if ($update) {
-        & qpm qmod manifest
+        & qpm2 qmod manifest
         if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
         }

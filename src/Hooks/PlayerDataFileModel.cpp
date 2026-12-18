@@ -1,4 +1,4 @@
-#include "autohooks/shared/hooks.hpp"
+#include "autohooks/hooks.hpp"
 
 // GlobalNamespace
 #include "GlobalNamespace/PlayerAgreements.hpp"

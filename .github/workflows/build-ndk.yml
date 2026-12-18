@@ -17,127 +17,70 @@ on:
       - "*"
 
 jobs:
-  qpm_info:
-    runs-on: ubuntu-latest
-
-    outputs:
-      name: ${{ steps.read_qpm_info.outputs.name }}
-      id: ${{ steps.read_qpm_info.outputs.id }}
-      override_so_name: ${{ steps.read_qpm_info.outputs.override_so_name }}
-      qmod_output_path: ${{ steps.read_qpm_info.outputs.qmod_output_path }}
-      ndk: ${{ steps.read_qpm_info.outputs.ndk }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Read info from qpm.json
-        id: read_qpm_info
-        run: |
-          NAME="$(jq -r '.info.name' qpm.json)"
-          ID="$(jq -r '.info.id' qpm.json)"
-          OVERRIDE_SO_NAME="$(jq -r '.info.additionalData.overrideSoName' qpm.json)"
-          QMOD_OUTPUT_PATH="$(jq -r '.workspace.qmodOutput' qpm.json)"
-          NDK="$(jq -r '.workspace.ndk' qpm.json)"
-
-          echo "name=${NAME}" | tee -a "$GITHUB_OUTPUT"
-          echo "id=${ID}" | tee -a "$GITHUB_OUTPUT"
-          echo "override_so_name=${OVERRIDE_SO_NAME}" | tee -a "$GITHUB_OUTPUT"
-          echo "qmod_output_path=${QMOD_OUTPUT_PATH}" | tee -a "$GITHUB_OUTPUT"
-          echo "ndk=${NDK}" | tee -a "$GITHUB_OUTPUT"
-
   build:
     runs-on: ubuntu-latest
-    needs: qpm_info
+    outputs:
+      binary: ${{ steps.artifacts.outputs.binary }}
 
     steps:
       - uses: actions/checkout@v7
-        name: Checkout
         with:
-          submodules: true
-          lfs: true
           fetch-depth: 0
-          fetch-tags: true
 
       - uses: seanmiddleditch/gha-setup-ninja@v6
 
-      - name: Get home path
-        run: |
-          echo "HOME=$HOME" | tee -a "$GITHUB_ENV"
-
-      - name: Extract version
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.version != ''
+      - name: Read version from manual input or release tag
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
         id: version
-        run: |
-          if [ "${{ github.event.inputs.version }}" != "" ]; then
-            FULL_VERSION="${{ github.event.inputs.version }}"
-            VERSION="${FULL_VERSION%%[-+]*}"
-          else
-            TAG="${GITHUB_REF#refs/tags/}"
-            FULL_VERSION="${GITHUB_REF#refs/tags/v}"
-            VERSION="${FULL_VERSION%%[-+]*}"
-          fi
-
-          echo "TAG=$TAG" | tee -a "$GITHUB_OUTPUT"
-          echo "VERSION=$VERSION" | tee -a "$GITHUB_OUTPUT"
-          echo "FULL_VERSION=$FULL_VERSION" | tee -a "$GITHUB_OUTPUT"
-
-      - name: Update version in qpm.json, qpm.shared.json, and mod.template.json
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.version != ''
-        run: |
-          # Update qpm.json
-          if [ -f qpm.json ]; then
-            MODIFIED_JSON="$(jq --arg version "$VERSION" '.info.version = $version' qpm.json)"
-            echo "$MODIFIED_JSON" > qpm.json
-          fi
-
-          # Update qpm.shared.json if it exists
-          if [ -f qpm.shared.json ]; then
-            MODIFIED_JSON="$(jq --arg version "$VERSION" '.config.info.version = $version' qpm.shared.json)"
-            echo "$MODIFIED_JSON" > qpm.shared.json
-          fi
-
-          # Update mod.template.json if it exists
-          if [ -f mod.template.json ]; then
-            MODIFIED_JSON="$(jq --arg version "$FULL_VERSION" '.version = $version' mod.template.json)"
-            echo "$MODIFIED_JSON" > mod.template.json
-          fi
         env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          FULL_VERSION: ${{ steps.version.outputs.FULL_VERSION }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          # Tags include the game build, e.g. v0.1.14+1.47.0_38915.
+          echo "version=${version%%+*}" >> "$GITHUB_OUTPUT"
 
-      - name: Setup qpm
-        uses: fernthedev/qpm-action@v1
+      - name: Set up QPM2
+        uses: Fernthedev/qpm-action@v2
         with:
           workflow_token: ${{ secrets.GITHUB_TOKEN }}
-          restore: true
-          resolve_ndk: true
-          cache: true
+          version: ${{ steps.version.outputs.version }}
 
-      - name: Build & Create Qmod
-        run: |
-          qpm s qmod
+      - name: Build and verify QMOD
+        id: artifacts
         env:
           GITHUB_WORKFLOW_RUN: "true"
-
-      - name: Rename build artifacts
         run: |
-          mv "./build/debug/${{ needs.qpm_info.outputs.override_so_name }}" "./debug_${{ needs.qpm_info.outputs.override_so_name }}"
-          mv "./build/${{ needs.qpm_info.outputs.override_so_name }}" "./${{ needs.qpm_info.outputs.override_so_name }}"
+          qpm2 s qmod
+          qmod=$(jq -er '.qmod.output' qpm2.json)
+          lib=$(jq -er '.workspace.outBinaries[0]' qpm2.json)
+          binary=$(basename "$lib")
+          unzip -t "$qmod"
+          unzip -p "$qmod" "$binary" | cmp - "$lib"
+          unzip -p "$qmod" mod.json | jq -e --arg binary "$binary" --slurpfile lock qpm2.shared.json --slurpfile config qpm2.json '
+            $lock[0].restoredDependencies["bs-cordl"].restoredEnv as $game |
+            .id == $config[0].id and .version == $config[0].version and
+            .packageId == $game.QMOD_GAME_ID and .packageVersion == $game.QMOD_GAME_VERSION and
+            .modFiles == [$binary] and .modloader == "Scotland2" and
+            ([.dependencies[].id] | sort) == ["beatsaber-hook", "flamingo", "paper2_scotland2"] and
+            all(.dependencies[]; .required and (.downloadIfMissing | startswith("https://")))'
+          cp "build/debug/$binary" "debug_$binary"
+          cp "$lib" "$binary"
+          echo "binary=$binary" >> "$GITHUB_OUTPUT"
+          echo "qmod=$qmod" >> "$GITHUB_OUTPUT"
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-artifacts
           if-no-files-found: error
           path: |
-            ./${{ needs.qpm_info.outputs.override_so_name }}
-            ./debug_${{ needs.qpm_info.outputs.override_so_name }}
-            ${{ needs.qpm_info.outputs.qmod_output_path }}
+            ${{ steps.artifacts.outputs.binary }}
+            debug_${{ steps.artifacts.outputs.binary }}
+            ${{ steps.artifacts.outputs.qmod }}
 
   release:
     runs-on: ubuntu-latest
-    needs: [qpm_info, build]
+    needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
@@ -149,23 +92,19 @@ jobs:
           name: build-artifacts
           path: output/
 
-      - name: Get Library Name and Build ID
+      - name: Get build ID
         id: lib_info
+        env:
+          BINARY: ${{ needs.build.outputs.binary }}
         run: |
-          cd output
-          echo "LIBNAME=$(basename "${{ needs.qpm_info.outputs.override_so_name }}")" | tee -a $GITHUB_OUTPUT
-          echo "BUILD_ID=$(readelf -n "debug_$(basename "${{ needs.qpm_info.outputs.override_so_name }}")" | grep -Po "(?<=Build ID: )[0-9a-f]+")" | tee -a $GITHUB_OUTPUT
-
-      - name: Calculate SHA-256 of the qmod file
-        id: qmodsha
-        run: |
-          echo "QMOD_SHA=$(sha256sum "output/$(basename "${{ needs.qpm_info.outputs.qmod_output_path }}")" | grep -Po "^[0-9a-f]+")" | tee -a $GITHUB_OUTPUT
+          build_id=$(readelf -n "output/debug_$BINARY" | grep -Po '(?<=Build ID: )[0-9a-f]+')
+          echo "BUILD_ID=$build_id" >> "$GITHUB_OUTPUT"
 
       - name: Upload .qmod
         id: upload_file_qmod
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.event.inputs.version }}
+          tag_name: ${{ github.ref_name }}
           draft: false
           generate_release_notes: true
           files: |
@@ -175,8 +114,7 @@ jobs:
 
       - name: Generate release body
         run: |
-          BODY_FILE="body.txt"
-          echo '---' >> body.txt
+          echo '---' > body.txt
           echo '' >> body.txt
           echo '### Build Information' >> body.txt
           echo '' >> body.txt
@@ -192,7 +130,7 @@ jobs:
         id: upload_file_so
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.event.inputs.version }}
+          tag_name: ${{ github.ref_name }}
           files: |
             ./output/*.so
           body_path: body.txt

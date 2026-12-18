@@ -40,7 +40,7 @@
             "label": "Build",
             "detail": "Builds the library",
             "type": "shell",
-            "command": "qpm s build",
+            "command": "qpm2 s build",
             "group": "build",
             "options": {
                 "env": {}
@@ -51,7 +51,7 @@
             "label": "Build (Clean)",
             "detail": "Builds the library from a clean state",
             "type": "shell",
-            "command": "qpm s clean",
+            "command": "qpm2 s clean",
             "group": "build",
             "options": {
                 "env": {}
@@ -62,7 +62,7 @@
             "label": "Rebuild",
             "detail": "Builds the library from a clean state with cleared dependencies",
             "type": "shell",
-            "command": "qpm s rebuild",
+            "command": "qpm2 s rebuild",
             "group": "build",
             "options": {
                 "env": {}
@@ -73,7 +73,7 @@
             "label": "Copy",
             "detail": "Builds and copies the library to the Quest using ADB and force-quits Beat Saber",
             "type": "shell",
-            "command": "qpm s copy",
+            "command": "qpm2 s copy",
             "group": "build",
             "options": {
                 "env": {}
@@ -83,19 +83,19 @@
             "label": "Start Logging",
             "detail": "Begin logging from the Quest to the console",
             "type": "shell",
-            "command": "qpm s logcat",
+            "command": "qpm2 s logcat",
         },
         {
             "label": "Start logging to file",
             "detail": "Begin logging from the Quest to the console and saving output to a file 'logcat.log'",
             "type": "shell",
-            "command": "qpm s logcat -- --file",
+            "command": "qpm2 s logcat -- --file",
         },
         {
             "label": "Build QMOD",
             "detail": "Builds a .qmod to be installed into BMBF or QuestPatcher",
             "type": "shell",
-            "command": "qpm s qmod",
+            "command": "qpm2 s qmod",
             "args": [],
             "group": {
                 "kind": "build",
@@ -110,7 +110,7 @@
             "label": "Build QMOD (Clean)",
             "detail": "Builds a .qmod from a clean state to be installed into BMBF or QuestPatcher",
             "type": "shell",
-            "command": "qpm s clean-qmod",
+            "command": "qpm2 s clean-qmod",
             "args": [],
             "group": "build",
             "options": {
@@ -122,7 +122,7 @@
             "label": "Rebuild QMOD",
             "detail": "Builds a .qmod from a cleaned state with cleared dependencies to be installed into BMBF or QuestPatcher",
             "type": "shell",
-            "command": "qpm s rebuild-qmod",
+            "command": "qpm2 s rebuild-qmod",
             "args": [],
             "group": "build",
             "options": {
@@ -134,28 +134,28 @@
             "label": "Restart Beat Saber",
             "detail": "Force-quits and restarts Beat Saber on the Quest",
             "type": "shell",
-            "command": "qpm s restart",
+            "command": "qpm2 s restart",
             "problemMatcher": []
         },
         {
             "label": "Process Stack",
             "detail": "Processes a tombstone using the debug .so to find file locations",
             "type": "shell",
-            "command": "qpm s stack",
+            "command": "qpm2 s stack",
             "problemMatcher": []
         },
         {
             "label": "Pull Tombstone",
             "detail": "Finds and pulls the most recent tombstone from your quest",
             "type": "shell",
-            "command": "qpm s tomb",
+            "command": "qpm2 s tomb",
             "problemMatcher": []
         },
         {
             "label": "Deep Clean",
             "detail": "Clears dependencies and cleans the build path",
             "type": "shell",
-            "command": "qpm s deepclean",
+            "command": "qpm2 s deepclean",
             "problemMatcher": []
         }
     ]

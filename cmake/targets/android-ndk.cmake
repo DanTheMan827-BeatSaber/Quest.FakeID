@@ -13,7 +13,7 @@ if(NOT DEFINED CMAKE_ANDROID_NDK)
 endif()
 
 if(NOT DEFINED CMAKE_ANDROID_NDK)
-    message(Big time error buddy, no NDK)
+    message(FATAL_ERROR "Run qpm2 ndk resolve or set ANDROID_NDK_HOME")
 endif()
 
 string(REPLACE "\\" "/" CMAKE_ANDROID_NDK ${CMAKE_ANDROID_NDK})
@@ -34,12 +34,9 @@ set(ANDROID_ABI arm64-v8a)
 set(ANDROID_STL c++_static)
 set(ANDROID_USE_LEGACY_TOOLCHAIN_FILE OFF)
 
-#TODO: Fix this warning
-if(CMAKE_TOOLCHAIN_FILE MATCHES ".+")
-    message(WARNING "CMAKE_TOOLCHAIN_FILE already defined, overwriting! ${CMAKE_TOOLCHAIN_FILE}")
+if(NOT CMAKE_TOOLCHAIN_FILE)
+    set(CMAKE_TOOLCHAIN_FILE "${CMAKE_ANDROID_NDK}/build/cmake/android.toolchain.cmake")
 endif()
-
-set(CMAKE_TOOLCHAIN_FILE ${CMAKE_ANDROID_NDK}/build/cmake/android.toolchain.cmake)
 
 # Set triplet for vcpkg
 set(VCPKG_TARGET_TRIPLET arm64-android)

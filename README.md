@@ -2,11 +2,15 @@
 
 Sets the player age to an adult.
 
-- `qpm s build` to build.
-- `qpm s clean` to build with a clean build path.
-- `qpm s qmod` to package qmod.
-- `qpm s copy` to copy the mod to the headset and (re)start the game with logging.
-- `qpm s deepclean` to clean all artifacts and downloaded dependencies from the project directory.
+Build for Beat Saber 1.47.0_38915 with QPM2, PowerShell 7, CMake and Ninja.
+
+- `qpm2 ndk resolve -d` to install the Android NDK if needed.
+- `qpm2 restore` to restore dependencies.
+- `qpm2 s build` to build.
+- `qpm2 s clean` to build with a clean build path.
+- `qpm2 s qmod` to build `Fake ID.qmod`.
+- `qpm2 s copy` to copy the mod to the headset and restart the game.
+- `qpm2 s deepclean` to clear the build and dependency lockfile.
 
 ## Credits
 

@@ -53,7 +53,8 @@ ndkpath.txt
 [Ee]xtern/
 *.qmod
 mod.json
-qpm_defines.cmake
+qpm.settings.json
+toolchain.json
 ![Cc][Mm]ake[Ll]ists.txt
 
 # CMake stuff

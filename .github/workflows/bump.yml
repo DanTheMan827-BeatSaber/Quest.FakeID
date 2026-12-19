@@ -106,6 +106,4 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: |
-            output/Fake ID.qmod
-            output/libFakeId.so
-            output/debug_libFakeId.so
+            output/*

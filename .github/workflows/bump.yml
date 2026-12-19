@@ -45,6 +45,7 @@ jobs:
         uses: Fernthedev/qpm-action@v2
         with:
           workflow_token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
           restore: false
 
       - name: Refresh lockfile and game target
@@ -86,3 +87,25 @@ jobs:
             qpm2.json
             qpm2.shared.json
             mod.template.json
+
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts
+          path: output/
+
+      - name: Attest QMOD and native libraries
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            output/Fake ID.qmod
+            output/libFakeId.so
+            output/debug_libFakeId.so

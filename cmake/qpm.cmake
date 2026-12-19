@@ -1,33 +1,43 @@
 include_guard()
 
-# Necessary for extern.cmake
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/utils.cmake)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/qpm2.json" PACKAGE_JSON)
+string(JSON PACKAGE_ID GET "${PACKAGE_JSON}" id)
+string(JSON PACKAGE_VERSION GET "${PACKAGE_JSON}" version)
+string(JSON SHARED_DIR GET "${PACKAGE_JSON}" sharedDirectory)
 
+function(qpm_array output)
+    set(values)
+    string(JSON length LENGTH "${toolchain}" ${ARGN})
+    if(length GREATER 0)
+        math(EXPR last "${length} - 1")
+        foreach(index RANGE 0 ${last})
+            string(JSON value GET "${toolchain}" ${ARGN} ${index})
+            # QPM2 include paths can end in a backslash, which escapes CMake list separators.
+            string(REPLACE "\\" "/" value "${value}")
+            list(APPEND values "${value}")
+        endforeach()
+    endif()
+    set(${output} "${values}" PARENT_SCOPE)
+endfunction()
 
-# read in information about the mod from qpm.json
-file(READ ${CMAKE_CURRENT_SOURCE_DIR}/qpm.json PACKAGE_JSON)
+function(qpm_apply_toolchain target)
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/toolchain.json" toolchain)
+    string(JSON include_dir GET "${toolchain}" includeDir)
+    qpm_array(includes compileOptions includePaths)
+    qpm_array(system_includes compileOptions systemIncludes)
+    qpm_array(flags compileOptions cppFlags)
+    target_include_directories(${target} PRIVATE "${include_dir}" ${includes})
+    target_include_directories(${target} SYSTEM PRIVATE ${system_includes})
+    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flags}>")
 
-string(JSON PACKAGE_INFO GET ${PACKAGE_JSON} info)
-
-string(JSON PACKAGE_NAME GET ${PACKAGE_INFO} name)
-string(JSON PACKAGE_ID GET ${PACKAGE_INFO} id)
-string(JSON PACKAGE_VERSION GET ${PACKAGE_INFO} version)
-
-message(STATUS "PACKAGE NAME: ${PACKAGE_NAME}")
-message(STATUS "PACKAGE VERSION: ${PACKAGE_VERSION}")
-
-string(JSON EXTERN_DIR_NAME GET ${PACKAGE_JSON} dependenciesDir)
-string(JSON SHARED_DIR_NAME GET ${PACKAGE_JSON} sharedDir)
-
-set(EXTERN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/${EXTERN_DIR_NAME})
-set(SHARED_DIR ${CMAKE_CURRENT_SOURCE_DIR}/${SHARED_DIR_NAME})
-
-# TODO: This is empty by the time this is called
-set(COMPILE_ID ${CMAKE_PROJECT_NAME})
-
-# Setup QPM Extern
-# TODO: Setup qpm extern from toolchain
-cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL _setup_qpm_project())
-function(_setup_qpm_project)
-    include(${CMAKE_CURRENT_SOURCE_DIR}/extern.cmake)
-endfunction(_setup_qpm_project)
+    string(JSON count LENGTH "${toolchain}" linkedBinaries)
+    math(EXPR last "${count} - 1")
+    foreach(index RANGE 0 ${last})
+        string(JSON package MEMBER "${toolchain}" linkedBinaries ${index})
+        qpm_array(libraries linkedBinaries "${package}")
+        foreach(library IN LISTS libraries)
+            get_filename_component(path "${library}" ABSOLUTE)
+            target_link_libraries(${target} PRIVATE "${path}")
+        endforeach()
+    endforeach()
+endfunction()

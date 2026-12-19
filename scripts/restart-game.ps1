@@ -15,4 +15,4 @@ if (Test-Path "$PSScriptRoot/../package_id.txt") {
 adb shell am force-stop "$packageId"
 
 # Start the Beat Saber game
-adb shell am start "$packageId/com.unity3d.player.UnityPlayerActivity"
+adb shell am start "$packageId/com.unity3d.player.UnityPlayerGameActivity"

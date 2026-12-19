@@ -19,121 +19,52 @@ permissions:
   pull-requests: write
 
 jobs:
-  qpm_info:
-    runs-on: ubuntu-latest
-
-    outputs:
-      name: ${{ steps.read_qpm_info.outputs.name }}
-      id: ${{ steps.read_qpm_info.outputs.id }}
-      override_so_name: ${{ steps.read_qpm_info.outputs.override_so_name }}
-      qmod_output_path: ${{ steps.read_qpm_info.outputs.qmod_output_path }}
-      ndk: ${{ steps.read_qpm_info.outputs.ndk }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Read info from qpm.json
-        id: read_qpm_info
-        run: |
-          NAME="$(jq -r '.info.name' qpm.json)"
-          ID="$(jq -r '.info.id' qpm.json)"
-          OVERRIDE_SO_NAME="$(jq -r '.info.additionalData.overrideSoName' qpm.json)"
-          QMOD_OUTPUT_PATH="$(jq -r '.workspace.qmodOutput' qpm.json)"
-          NDK="$(jq -r '.workspace.ndk' qpm.json)"
-
-          echo "name=${NAME}" | tee -a "$GITHUB_OUTPUT"
-          echo "id=${ID}" | tee -a "$GITHUB_OUTPUT"
-          echo "override_so_name=${OVERRIDE_SO_NAME}" | tee -a "$GITHUB_OUTPUT"
-          echo "qmod_output_path=${QMOD_OUTPUT_PATH}" | tee -a "$GITHUB_OUTPUT"
-          echo "ndk=${NDK}" | tee -a "$GITHUB_OUTPUT"
-
   build:
     runs-on: ubuntu-latest
-    needs: qpm_info
 
     steps:
       - uses: actions/checkout@v7
-        name: Checkout
         with:
-          submodules: true
-          lfs: true
           fetch-depth: 0
-          fetch-tags: true
 
       - uses: seanmiddleditch/gha-setup-ninja@v6
-        with:
-          destination: /tmp/ninja-build
 
-      - name: Get home path
+      - name: Update dependency ranges
+        env:
+          MOD_VERSION: ${{ inputs.mod-version }}
+          NDK_VERSION: ${{ inputs.ndk-version }}
+          CORDL: ${{ inputs.cordl }}
         run: |
-          echo "HOME=$HOME" | tee -a "$GITHUB_ENV"
+          jq '
+            .dependencies["bs-cordl"].versionRange = env.CORDL |
+            if env.MOD_VERSION != "" then .version = env.MOD_VERSION else . end |
+            if env.NDK_VERSION != "" then .workspace.ndk = env.NDK_VERSION else . end
+          ' qpm2.json > qpm2.tmp && mv qpm2.tmp qpm2.json
 
-      - name: Update mod version
-        if: inputs.mod-version != ''
-        run: |
-          jq --arg version "${{ inputs.mod-version }}" \
-            '.info.version = $version' \
-            qpm.json > qpm.json.tmp && mv qpm.json.tmp qpm.json
-          git add qpm.json
-
-      - name: Update NDK version
-        if: inputs.ndk-version != ''
-        run: |
-          jq --arg version "${{ inputs.ndk-version }}" \
-            '.workspace.ndk = $version' \
-            qpm.json > qpm.json.tmp && mv qpm.json.tmp qpm.json
-          git add qpm.json
-
-      - name: Update bs-cordl version in qpm.json
-        if: inputs.cordl != ''
-        run: |
-          jq --arg version "${{ inputs.cordl }}" \
-            '(.dependencies[] | select(.id == "bs-cordl") | .versionRange) = $version' \
-            qpm.json > qpm.json.tmp && mv qpm.json.tmp qpm.json
-          git add qpm.json
-
-      - name: Setup qpm
-        uses: fernthedev/qpm-action@v1
+      - name: Set up QPM2
+        uses: Fernthedev/qpm-action@v2
         with:
           workflow_token: ${{ secrets.GITHUB_TOKEN }}
-          restore: true
-          resolve_ndk: true
           cache: true
+          restore: false
 
-      - name: qpm restore
+      - name: Refresh lockfile and game target
         run: |
-          qpm restore --update
+          qpm2 restore --update
+          game_version=$(jq -er '.restoredDependencies["bs-cordl"].restoredEnv.QMOD_GAME_VERSION' qpm2.shared.json)
+          echo "game_version=$game_version" >> "$GITHUB_ENV"
+          jq --arg version "$game_version" '.packageVersion = $version' mod.template.json > mod.tmp
+          mv mod.tmp mod.template.json
 
-      - name: Get game version
-        run: |
-          echo "game_version=$(cat extern/includes/bs-cordl/include/version.txt)" >> $GITHUB_ENV
-
-      - name: Update game version
-        run: |
-          # Helper to update packageVersion in mod.*.json
-          update_package_version() {
-              local file="$1"
-              local game_version=$(cat extern/includes/bs-cordl/include/version.txt)
-              if [ -e "$file" ]; then
-                  echo "Updating packageVersion in $file to ${{ env.game_version }}"
-                  jq --arg game_version "${{ env.game_version }}" '.packageVersion = $game_version' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
-              fi
-          }
-
-          update_package_version "mod.json"
-          update_package_version "mod.template.json"
-
-      - name: Build & Create Qmod
-        run: |
-          qpm qmod zip
+      - name: Build and verify QMOD
         env:
           GITHUB_WORKFLOW_RUN: "true"
-
-      - name: Rename build artifacts
         run: |
-          mv "./build/debug/${{ needs.qpm_info.outputs.override_so_name }}" "./debug_${{ needs.qpm_info.outputs.override_so_name }}"
-          mv "./build/${{ needs.qpm_info.outputs.override_so_name }}" "./${{ needs.qpm_info.outputs.override_so_name }}"
+          qpm2 s qmod
+          qmod=$(jq -er '.qmod.output' qpm2.json)
+          unzip -p "$qmod" mod.json | jq -e '.packageVersion == env.game_version'
+          cp build/debug/libFakeId.so debug_libFakeId.so
+          cp build/libFakeId.so .
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
@@ -141,31 +72,9 @@ jobs:
           name: build-artifacts
           if-no-files-found: error
           path: |
-            ./${{ needs.qpm_info.outputs.override_so_name }}
-            ./debug_${{ needs.qpm_info.outputs.override_so_name }}
-            ${{ needs.qpm_info.outputs.qmod_output_path }}
-
-      - name: Configure Git
-        uses: DanTheMan827/config-git-user-action@v1
-        with:
-          user_name: ${{ github.actor }}
-
-      - name: Reset git
-        run: |
-          git reset
-
-      - name: Add and commit changes
-        run: |
-          add_files() {
-              for file in "$@"; do
-                  if [ -e "$file" ]; then
-                      git add "$file"
-                  fi
-              done
-          }
-          add_files qpm.json qpm.shared.json mod.json mod.template.json
-          git commit -m "Bump dependencies for ${{ env.game_version }}"
-          git reset --hard
+            libFakeId.so
+            debug_libFakeId.so
+            Fake ID.qmod
 
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@v8
@@ -173,3 +82,30 @@ jobs:
           token: ${{ github.token }}
           branch: bump/${{ env.game_version }}
           title: "Bump dependencies for ${{ env.game_version }}"
+          commit-message: "Bump dependencies for ${{ env.game_version }}"
+          add-paths: |
+            qpm2.json
+            qpm2.shared.json
+            mod.template.json
+
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts
+          path: output/
+
+      - name: Attest QMOD and native libraries
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            output/Fake ID.qmod
+            output/libFakeId.so
+            output/debug_libFakeId.so

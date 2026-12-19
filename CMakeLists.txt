@@ -4,7 +4,7 @@ option(QUEST "Build for quest" ON)
 
 # Globals
 set(CMAKE_CXX_STANDARD 23)
-set(CMAKE_CXX_STANDARD_REQUIRED 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
 
 set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -18,7 +18,6 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/qpm.cmake)
 
 set(GIT_HEADER_FILE ${CMAKE_CURRENT_SOURCE_DIR}/include/git-info.h)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/git.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/write-version.cmake)
 
 if(${CMAKE_BUILD_TYPE} STREQUAL "RELEASE" OR ${CMAKE_BUILD_TYPE} STREQUAL "RelWithDebInfo" OR ${CMAKE_BUILD_TYPE} STREQUAL "MinSizeRel")
         # Better optimizations
@@ -41,14 +40,10 @@ endif()
 # Post build
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/strip.cmake)
 
-# stop symbols leaking
-# TODO: Fix
-# add_link_options(-Wl, --exclude-libs, ALL)
-project( FakeId
-        VERSION ${PACKAGE_VERSION})
+project(${PACKAGE_ID} LANGUAGES C CXX)
 
 add_compile_definitions(MOD_ID="${CMAKE_PROJECT_NAME}")
-add_compile_definitions(VERSION="${CMAKE_PROJECT_VERSION}")
+add_compile_definitions(VERSION="${PACKAGE_VERSION}")
 
 # Set COMPILE_ID for qpm purposes
 set(COMPILE_ID ${CMAKE_PROJECT_NAME})
@@ -70,12 +65,8 @@ target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE -llog)
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${INCLUDE_DIR})
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${SHARED_DIR})
 
-# beatsaber hook inline hook
+target_link_options(${COMPILE_ID} PRIVATE -Wl,--exclude-libs,ALL -Wl,--no-undefined)
+qpm_apply_toolchain(${COMPILE_ID})
 
-RECURSE_FILES(src_inline_hook_beatsaber_hook_local_extra_c ${EXTERN_DIR}/includes/beatsaber-hook/shared/inline-hook/*.c)
-RECURSE_FILES(src_inline_hook_beatsaber_hook_local_extra_cpp ${EXTERN_DIR}/includes/beatsaber-hook/shared/inline-hook/*.cpp)
-
-target_sources(${COMPILE_ID} PRIVATE ${src_inline_hook_beatsaber_hook_local_extra_c})
-target_sources(${COMPILE_ID} PRIVATE ${src_inline_hook_beatsaber_hook_local_extra_cpp})
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/assets.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/user-includes.cmake")

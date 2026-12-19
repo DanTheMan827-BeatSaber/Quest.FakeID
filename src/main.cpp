@@ -1,9 +1,9 @@
 #include "main.hpp"
 
-#include "autohooks/shared/hooks.hpp"
+#include "autohooks/hooks.hpp"
 #include "logger.hpp"
 #include "modInfo.hpp"
-#include "scotland2/shared/modloader.h"
+#include "scotland2/modloader.h"
 
 /// @brief Called at the early stages of game loading
 /// @param info The mod info.  Update this with your mod's info.

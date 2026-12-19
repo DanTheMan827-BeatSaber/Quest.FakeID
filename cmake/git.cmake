@@ -29,7 +29,7 @@ function(prepare_git_info)
         execute_process(COMMAND ${GIT_EXECUTABLE} describe --tags --exact --abbrev=0 OUTPUT_VARIABLE GIT_EXACT_TAG ERROR_QUIET)
 
         if("$ENV{GITHUB_WORKFLOW_RUN}" STREQUAL "true")
-            execute_process(COMMAND ${GIT_EXECUTABLE} diff-index --quiet HEAD -- :!qpm.json :!qpm.shared.json :!mod.template.json RESULT_VARIABLE GIT_MODIFIED ERROR_QUIET)
+            execute_process(COMMAND ${GIT_EXECUTABLE} diff-index --quiet HEAD -- :!qpm2.json :!qpm2.shared.json :!mod.template.json RESULT_VARIABLE GIT_MODIFIED ERROR_QUIET)
         else()
             execute_process(COMMAND ${GIT_EXECUTABLE} diff-index --quiet HEAD RESULT_VARIABLE GIT_MODIFIED ERROR_QUIET)
         endif()
@@ -44,15 +44,9 @@ function(prepare_git_info)
 
     set(VERSION_SEPARATOR "+")
 
-    # compute GIT_VERSION
-    if(GIT_TAG STREQUAL "")
-        set(GIT_VERSION "${PACKAGE_VERSION}")
-    else()
-        string(REGEX REPLACE "^[^0-9]+" "" GIT_TAG_CLEANED "${GIT_TAG}")
-        string(REGEX MATCH "^[^+-]*" GIT_VERSION "${GIT_TAG_CLEANED}")
-    endif()
-
-    if(GIT_EXACT_TAG STREQUAL "")
+    # The last tag may be for an older Beat Saber version.
+    set(GIT_VERSION "${PACKAGE_VERSION}")
+    if(GIT_COMMIT AND GIT_EXACT_TAG STREQUAL "")
         set(GIT_VERSION "${GIT_VERSION}${VERSION_SEPARATOR}${GIT_COMMIT}")
         set(VERSION_SEPARATOR "-")
     endif()
